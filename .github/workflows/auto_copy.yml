@@ -1,0 +1,50 @@
+name: Google Drive Auto Copy (750GB Smart Schedule)
+
+on:
+  schedule:
+    # ၆ နာရီခြား တစ်ခါ (UTC 00:00, 06:00, 12:00, 18:00) တွင် Run မည်
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # ကိုယ်တိုင် ခလုတ်နှိပ်ပြီး ချက်ချင်း Run ချင်ရင် သုံးရန်
+
+jobs:
+  copy-drive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # GitHub ၏ ၆ နာရီ ကန့်သတ်ချက် မပြည့်ခင် ဘေးကင်းစွာ ရပ်ရန်
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      # Quota ပြည့်သည့်အချိန်နှင့် ပြီးဆုံးမှု အခြေအနေ (state.json) ကို မှတ်သားထားရန် Cache သုံးခြင်း
+      - name: Restore Copy State
+        uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: gdrive-copy-state-${{ github.run_id }}
+          restore-keys: |
+            gdrive-copy-state-
+
+      - name: Install Dependencies
+        run: |
+          pip install google-auth google-auth-oauthlib google-api-python-client
+
+      - name: Run Copy Script
+        env:
+          GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
+          SOURCE_FOLDER_ID: ${{ secrets.SOURCE_FOLDER_ID }}
+          DESTINATION_FOLDER_ID: ${{ secrets.DESTINATION_FOLDER_ID }}
+          CHECK_FOLDER_ID: ${{ secrets.CHECK_FOLDER_ID }}
+        run: python main.py
+
+      # ပြောင်းလဲသွားသော state.json ကို နောက်တစ်ကြိမ်အတွက် ပြန်သိမ်းဆည်းခြင်း
+      - name: Save Copy State
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: gdrive-copy-state-${{ github.run_id }}
